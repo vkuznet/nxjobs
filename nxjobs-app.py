@@ -7,6 +7,8 @@ Usage:  python nxjobs_app.py
 
 from flask import Flask, render_template_string, request, jsonify, send_file, Response
 import os, datetime, subprocess, threading, time
+from werkzeug.middleware.dispatcher import DispatcherMiddleware
+from werkzeug.serving import run_simple
 
 app = Flask(__name__)
 
@@ -3120,7 +3122,7 @@ def _render(**ctx):
     return render_template_string(PAGE, **ctx)
 
 
-@app.route("/nxjobs/logo")
+@app.route("/logo")
 def serve_logo():
     """Serve the CHESS logo from the NFS path."""
     if os.path.isfile(CHESS_LOGO):
@@ -3529,7 +3531,7 @@ def _check_raw_scans(user_dir, temp):
     return True, info
 
 
-@app.route("/nxjobs/watch")
+@app.route("/watch")
 def watch():
     """Return JSON with per-temp file counts, .nxs stage status, and qstat."""
     user_dir = request.args.get("user_dir", "").strip().rstrip("/")
@@ -3610,7 +3612,7 @@ def _autowatch_log_add(temp, stage, action, ok, detail):
             del _autowatch_log[:len(_autowatch_log) - 200]
 
 
-@app.route("/nxjobs/autowatch_poll", methods=["POST"])
+@app.route("/autowatch_poll", methods=["POST"])
 def autowatch_poll():
     """One polling cycle. For each numeric temp under USER_DIR whose raw6M folder
     has the required valid scans, run chmod + generate (+ optional submit) if not
@@ -3768,7 +3770,7 @@ def autowatch_poll():
     return jsonify(out)
 
 
-@app.route("/nxjobs/autowatch_reset", methods=["POST"])
+@app.route("/autowatch_reset", methods=["POST"])
 def autowatch_reset():
     """Clear the handled set and log so temps can be auto-processed again."""
     with _autowatch_lock:
@@ -3810,7 +3812,7 @@ def _autosubmit_log_add(temp, stage, action, ok, detail):
             del _autosubmit_log[:len(_autosubmit_log) - 200]
 
 
-@app.route("/nxjobs/autosubmit_poll", methods=["POST"])
+@app.route("/autosubmit_poll", methods=["POST"])
 def autosubmit_poll():
     """One Auto-Submit cycle — a SEPARATE auto-submitter from Auto-Watch.
 
@@ -4033,7 +4035,7 @@ def autosubmit_poll():
     return jsonify(out)
 
 
-@app.route("/nxjobs/autosubmit_reset", methods=["POST"])
+@app.route("/autosubmit_reset", methods=["POST"])
 def autosubmit_reset():
     """Clear the Auto-Submit handled set and log (independent of Auto-Watch)."""
     with _autosubmit_lock:
@@ -4043,7 +4045,7 @@ def autosubmit_reset():
     return jsonify({"ok": True})
 
 
-@app.route("/nxjobs/job_health", methods=["POST"])
+@app.route("/job_health", methods=["POST"])
 def job_health():
     """Report jobs that did NOT complete properly, for the bottom-of-page table.
 
@@ -4102,7 +4104,7 @@ def job_health():
     return jsonify(out)
 
 
-@app.route("/nxjobs/scan_temps")
+@app.route("/scan_temps")
 def scan_temps():
     """Scan USER_DIR for numeric temp subdirs needing processing.
 
@@ -4221,7 +4223,7 @@ def scan_temps():
     })
 
 
-@app.route("/nxjobs/browse_dir")
+@app.route("/browse_dir")
 def browse_dir():
     """Return JSON list of immediate subdirectories under path, confined to /nfs/chess/."""
     BROWSE_ROOT = "/nfs/chess"
@@ -4243,7 +4245,7 @@ def browse_dir():
     return jsonify({"path": path, "dirs": dirs})
 
 
-@app.route("/nxjobs", methods=["GET"])
+@app.route("/", methods=["GET"])
 def index():
     return _render(
         errors=[], script_text=None, script_path=None, qsub_cmd=None,
@@ -4263,7 +4265,7 @@ def index():
     )
 
 
-@app.route("/nxjobs", methods=["POST"])
+@app.route("/", methods=["POST"])
 def submit():
     fv = {k: request.form.get(k, "") for k in [
         "user_dir","entries","temp_mode","temp_single","temp_start","temp_end",
@@ -4437,13 +4439,21 @@ def submit():
                    **fv)
 
 
-@app.route("/nxjobs/clear_history", methods=["POST"])
+@app.route("/clear_history", methods=["POST"])
 def clear_history():
     with _history_lock:
         _job_history.clear()
     from flask import redirect
     return redirect("/")
 
+
+prefix = os.getenv("NXJOBS_PREFIX", "/")
+application = DispatcherMiddleware(
+    Flask("empty"),
+    {
+        prefix: app
+    }
+)
 
 if __name__ == "__main__":
     import datetime
@@ -4454,4 +4464,12 @@ if __name__ == "__main__":
     # "browse works once, then fails." Threading lets those overlap cleanly.
     host = os.environ.get("NXJOBS_HOST", "127.0.0.1").strip() or "127.0.0.1"
     port = int(os.environ.get("NXJOBS_PORT", "5000"))
-    app.run(host=host, port=port, debug=False, threaded=True)
+    run_simple(
+        host,
+        port,
+        application,
+        use_debugger=False,
+        use_reloader=False,
+        threaded=True
+    )
+    #app.run(host=host, port=port, debug=False, threaded=True)
