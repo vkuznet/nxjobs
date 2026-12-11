@@ -716,6 +716,7 @@ PAGE = """
   #watcher-card .watch-bar{background:rgba(16,185,129,.06);color:var(--text);}
 </style>
 <script>
+var BASE = {{ request.script_root|tojson }};   // "/id4b/nxjobs"
 function applyTheme(){if(localStorage.getItem('nxjobs_theme')==='dark')document.body.classList.add('dark');}
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('nxjobs_theme',document.body.classList.contains('dark')?'dark':'light');}
 
@@ -824,7 +825,7 @@ function closeDirPicker(){
 function _dpNav(path){
   document.getElementById('dp-loading').style.display='';
   document.getElementById('dp-list').innerHTML='';
-  fetch('/browse_dir?path='+encodeURIComponent(path))
+  fetch(BASE+'/browse_dir?path='+encodeURIComponent(path))
     .then(function(r){return r.json();})
     .then(function(d){
       document.getElementById('dp-loading').style.display='none';
@@ -989,7 +990,7 @@ function triggerScan(){
   var url = '/scan_temps?user_dir=' + encodeURIComponent(ud)
           + '&exact=' + (exact ? '1' : '0')
           + '&entries=' + encodeURIComponent(ent);
-  fetch(url)
+  fetch(BASE+url)
     .then(function(r){return r.json();})
     .then(function(d){ _renderScanPanel(d); })
     .catch(function(e){ _renderScanPanel({error:'Scan failed: ' + e}); });
@@ -1251,7 +1252,7 @@ function _watchSchedule(){
 function watchRefresh(){
   if(!_watchDir) return;
   var entW = (document.getElementById('entries_input')||{value:'f1 f2 f3'}).value.trim() || 'f1 f2 f3';
-  fetch('/watch?user_dir=' + encodeURIComponent(_watchDir) + '&entries=' + encodeURIComponent(entW))
+  fetch(BASE+'/watch?user_dir=' + encodeURIComponent(_watchDir) + '&entries=' + encodeURIComponent(entW))
     .then(function(r){ return r.json(); })
     .then(function(d){ _renderWatch(d); })
     .catch(function(e){
@@ -1469,7 +1470,7 @@ function awPoll(){
   fd.append('remote_user', (document.getElementById('remote-user')||{value:''}).value.trim());
   fd.append('remote_key', (document.getElementById('remote-key')||{value:''}).value.trim());
   fd.append('remote_pass', (document.getElementById('remote-pass')||{value:''}).value);
-  fetch('/autowatch_poll', {method:'POST', body:fd})
+  fetch(BASE+'/autowatch_poll', {method:'POST', body:fd})
     .then(function(r){return r.json();})
     .then(function(d){ _awRender(d); _jhMaybe(); })
     .catch(function(e){
@@ -1478,7 +1479,7 @@ function awPoll(){
 }
 function awReset(){
   if(!confirm('Reset the handled list? Temperatures already processed can be auto-processed again.')) return;
-  fetch('/autowatch_reset', {method:'POST'}).then(function(){
+  fetch(BASE+'/autowatch_reset', {method:'POST'}).then(function(){
     var b=document.getElementById('aw-log-body');
     if(b) b.innerHTML='<div style="color:var(--text-muted);font-size:12px;padding:14px;text-align:center;">Handled list cleared.</div>';
   });
@@ -1574,7 +1575,7 @@ function asPoll(){
   fd.append('remote_user', (document.getElementById('remote-user')||{value:''}).value.trim());
   fd.append('remote_key', (document.getElementById('remote-key')||{value:''}).value.trim());
   fd.append('remote_pass', (document.getElementById('remote-pass')||{value:''}).value);
-  fetch('/autosubmit_poll', {method:'POST', body:fd})
+  fetch(BASE+'/autosubmit_poll', {method:'POST', body:fd})
     .then(function(r){return r.json();})
     .then(function(d){ _asRender(d); _jhMaybe(); })
     .catch(function(e){
@@ -1583,7 +1584,7 @@ function asPoll(){
 }
 function asReset(){
   if(!confirm('Reset the Auto-Submit handled list? Temperatures already processed can be auto-submitted again.')) return;
-  fetch('/autosubmit_reset', {method:'POST'}).then(function(){
+  fetch(BASE+'/autosubmit_reset', {method:'POST'}).then(function(){
     var b=document.getElementById('as-log-body');
     if(b) b.innerHTML='<div style="color:var(--text-muted);font-size:12px;padding:14px;text-align:center;">Handled list cleared.</div>';
   });
@@ -1647,7 +1648,7 @@ function _jhSource(){
 function jhRefresh(){
   var fd=new FormData();
   fd.append('user_dir', _jhSource());
-  fetch('/job_health', {method:'POST', body:fd})
+  fetch(BASE+'/job_health', {method:'POST', body:fd})
     .then(function(r){return r.json();})
     .then(function(d){ _jhRender(d); })
     .catch(function(e){
@@ -1740,7 +1741,7 @@ document.addEventListener('DOMContentLoaded', function(){
 <header>
   <div class="hdr-left">
     <div class="logo" id="hdr-logo">
-      <img src="/logo" alt="CHESS"
+      <img src="{{ url_for('serve_logo') }}" alt="CHESS"
            onerror="var d=document.getElementById('hdr-logo');d.classList.add('fallback');d.innerHTML='NX';">
     </div>
     <div>
@@ -1937,7 +1938,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="card-title"><div class="dot"></div>NxRefine Job Configuration for Quantum Materials (QM2) Beamline</div>
     </div>
 
-    <form method="POST" action="/" id="mainform">
+    <form method="POST" action="{{ url_for('submit') }}" id="mainform">
       <input type="hidden" name="action" id="form-action" value="preview">
       <input type="hidden" name="temp_mode" id="temp_mode_val" value="{{ temp_mode|default('single') }}">
       <input type="hidden" name="autoscan_selected" id="autoscan_selected_val" value="">
@@ -2210,7 +2211,7 @@ document.addEventListener('DOMContentLoaded', function(){
   <div class="card">
     <div class="card-header">
       <div class="card-title"><div class="dot"></div>Job History <span class="badge badge-blue" style="margin-left:6px;">{{ history|length }}</span></div>
-      <form method="POST" action="/clear_history" style="margin:0;">
+      <form method="POST" action="{{ url_for('clear_history') }}" style="margin:0;">
         <button type="submit" class="btn btn-clear" style="padding:4px 12px;font-size:11px;">Clear</button>
       </form>
     </div>
@@ -4443,17 +4444,12 @@ def submit():
 def clear_history():
     with _history_lock:
         _job_history.clear()
-    from flask import redirect
-    return redirect("/")
+    from flask import redirect, url_for
+    return redirect(url_for("index"))   # was redirect("/")
 
 
-prefix = os.getenv("NXJOBS_PREFIX", "/")
-application = DispatcherMiddleware(
-    Flask("empty"),
-    {
-        prefix: app
-    }
-)
+prefix = os.getenv("NXJOBS_PREFIX", "").rstrip("/")
+application = DispatcherMiddleware(Flask("empty"), {prefix: app}) if prefix else app
 
 if __name__ == "__main__":
     import datetime
